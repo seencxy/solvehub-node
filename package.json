@@ -1,6 +1,6 @@
 {
   "name": "solvehub",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Node client for the SolveHub CAPTCHA API - one REST endpoint for authorized anti-bot testing",
   "type": "module",
   "main": "index.js",
@@ -18,17 +18,17 @@
   "engines": {
     "node": ">=18"
   },
-  "scripts": {
-    "example": "node examples/turnstile.mjs"
-  },
   "keywords": [
     "captcha",
     "turnstile",
     "datadome",
+    "akamai",
     "perimeterx",
     "imperva",
     "aws-waf",
-    "scraping",
+    "recaptcha",
+    "hcaptcha",
+    "funcaptcha",
     "anti-bot"
   ],
   "license": "MIT",

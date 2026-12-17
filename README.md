@@ -2,15 +2,16 @@
 
 Node client for the [SolveHub](https://www.tiam.codes) CAPTCHA API — **one REST endpoint** for
 Cloudflare Turnstile, Cloudflare Interstitial, DataDome, Akamai, PerimeterX / HUMAN, Imperva,
-AWS WAF, Alibaba Cloud CAPTCHA 2.0, Arkose FunCaptcha and image-text OCR.
+AWS WAF, Alibaba Cloud CAPTCHA 2.0, Arkose FunCaptcha, hCaptcha, reCAPTCHA v2/v3 (and Enterprise),
+GeeTest v4 and more — see the [live price list](https://www.tiam.codes/docs/prices).
 
 - **Zero dependencies.** Node 18+ only, for the built-in `fetch`.
 - **Pay per solved task.** The price is frozen at creation and charged only when the task
   completes; failed or cancelled tasks are refunded.
 - **Idempotent.** Every create request carries an `Idempotency-Key`, so a network timeout never
   turns into a duplicate charge.
-- **Proxy aware.** Cookie-based challenges (DataDome, Akamai, PerimeterX, Imperva, AWS WAF) accept
-  your own proxy and return cookies you reuse **with the same IP and User-Agent**.
+- **Proxy aware.** Pass `{ proxy: 'http://user:pass@host:port' }`; the client converts it into the fields each
+  type expects. Cookie-based challenges return cookies you reuse **with the same IP and User-Agent**.
 
 ## Install
 
@@ -23,7 +24,7 @@ Or copy `index.js` into your project — it is a single ESM file.
 ## Quick start
 
 ```js
-import { SolveHub } from 'solvehub-node';
+import { SolveHub } from 'solvehub';
 
 const client = new SolveHub(process.env.SOLVEHUB_KEY);
 
@@ -35,7 +36,7 @@ const task = await client.solve('turnstile', {
 console.log(task.solution.value); // the token you post back to the site
 ```
 
-`solve()` creates the task, polls every 2–3 s with backoff and resolves once the task is `done`.
+`solve()` creates the task, polls every 2–3 s with backoff and resolves once the task is `completed`.
 Use `createTask()` + `wait()` when you want to drive polling yourself.
 
 ## Cookie-based challenges
@@ -50,25 +51,26 @@ const task = await client.solve(
 const cookies = task.solution.cookies;   // { datadome: '...' }
 const userAgent = task.solution.userAgent;
 
-// reuse BOTH, from the same IP, in your scraping session
+// reuse BOTH, from the same IP, in your test session
 ```
 
 ## Webhooks instead of polling
 
 ```js
-await client.setWebhook('https://your-app.example/solvehub', { secret: 'whsec_...' });
+const config = await client.setWebhook('https://your-app.example/solvehub'); // signing secret returned once
 ```
 
-Deliveries are signed with **HMAC-SHA256** over the raw body:
+Deliveries are signed with **HMAC-SHA256** over `timestamp + "." + rawBody`:
 
 ```js
-import { verifyWebhook } from 'solvehub-node';
+import { verifyWebhook } from 'solvehub';
 
 app.post('/solvehub', express.raw({ type: '*/*' }), (req, res) => {
-  if (!verifyWebhook(req.body, req.get('x-solvehub-signature'), process.env.WH_SECRET)) {
+  if (!verifyWebhook(req.body, req.get('x-solvehub-signature'), process.env.WH_SECRET, req.get('x-solvehub-timestamp'))) {
     return res.sendStatus(401);
   }
-  const { id, status, solution } = JSON.parse(req.body.toString('utf8'));
+  const { taskId, status } = JSON.parse(req.body.toString('utf8'));
+  // the event is a notification: read the result with client.getTask(taskId)
   // ...
   res.sendStatus(204);
 });
@@ -98,12 +100,12 @@ const results = await Promise.all(
 | `createTask(type, task, { proxy })` | `POST /v1/tasks` | resolves with `queued` |
 | `getTask(id)` | `GET /v1/tasks/{id}` | status + solution |
 | `listTasks({ limit })` | `GET /v1/tasks` | most recent tasks |
-| `cancelTask(id)` | `POST /v1/tasks/{id}/cancel` | refunds the reserved amount |
+| `cancelTask(id)` | `POST /v1/tasks/{id}/cancel` | queued tasks only; refunds the reserved amount |
 | `balance()` | `GET /v1/balance` | available and reserved balance |
-| `setWebhook(url, { secret })` | `PUT /v1/webhook` | HTTPS callback |
+| `setWebhook(url)` | `PUT /v1/webhook` | HTTPS callback; returns the signing secret once |
 
 `solve()` and `wait()` are conveniences on top of the above. A task that stays `uncertain`
-(a challenge the solver could not judge) is **not** terminal: polling continues.
+(result or cost still being confirmed) is **not** terminal: polling continues — never create a replacement task.
 
 ## Links
 
